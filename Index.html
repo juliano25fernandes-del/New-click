@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Core Clicker</title>
+    <style>
+        :root {
+            --primary: #00f3ff;
+            --secondary: #bc13fe;
+            --bg: #0a0a12;
+            --glass: rgba(255, 255, 255, 0.05);
+        }
+
+        body {
+            background-color: var(--bg);
+            color: white;
+            font-family: 'Segoe UI', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        #game-container {
+            text-align: center;
+            margin-top: 50px;
+            z-index: 2;
+        }
+
+        h1 { margin: 0; font-weight: 300; letter-spacing: 2px; text-shadow: 0 0 10px var(--primary); }
+        
+        #score-display {
+            font-size: 3rem;
+            font-weight: bold;
+            background: -webkit-linear-gradient(45deg, var(--primary), var(--secondary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin: 10px 0;
+            filter: drop-shadow(0 0 5px var(--secondary));
+        }
+
+        #mps-display { color: #888; font-size: 0.9rem; margin-bottom: 30px; }
+
+        #main-button {
+            width: 200px;
+            height: 200px;
+            background: radial-gradient(circle, var(--secondary) 0%, transparent 70%);
+            border-radius: 50%;
+            border: 2px solid var(--primary);
+            box-shadow: 0 0 30px var(--primary);
+            cursor: pointer;
+            transition: transform 0.1s, box-shadow 0.1s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 4rem;
+        }
+
+        #main-button:active { transform: scale(0.95); box-shadow: 0 0 60px var(--primary); }
+
+        #shop {
+            margin-top: 40px;
+            width: 90%;
+            max-width: 400px;
+            background: var(--glass);
+            padding: 20px;
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.1);
+            max-height: 40vh;
+            overflow-y: auto;
+        }
+
+        /* Barra de rolagem bonita */
+        #shop::-webkit-scrollbar { width: 8px; }
+        #shop::-webkit-scrollbar-thumb { background: var(--secondary); border-radius: 4px; }
+
+        .upgrade {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(0,0,0,0.3);
+            padding: 12px 15px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: 0.2s;
+            border-left: 3px solid transparent;
+        }
+
+        .upgrade:hover { background: rgba(255,255,255,0.1); border-left: 3px solid var(--primary); }
+        .upgrade.disabled { opacity: 0.5; cursor: not-allowed; filter: grayscale(1); }
+
+        .floating-text {
+            position: absolute;
+            color: var(--primary);
+            font-weight: bold;
+            pointer-events: none;
+            animation: floatUp 0.8s ease-out forwards;
+            text-shadow: 0 0 5px var(--primary);
+        }
+
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(1); opacity: 1; }
+            100% { transform: translateY(-80px) scale(1.5); opacity: 0; }
+        }
+        
+        .reset-btn {
+            position: absolute; bottom: 10px; right: 10px; 
+            font-size: 0.7rem; color: #555; cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <h1>NEON CORE</h1>
+        <div id="score-display">0</div>
+        <div id="mps-display">0 energia / seg</div>
+
+        <div id="main-button" onclick="clickCore(event)">⚡</div>
+    </div>
+
+    <div id="shop">
+        <h3 style="margin-top:0; border-bottom:1px solid #333; padding-bottom:10px;">Mercado Cibernético</h3>
+        <div id="upgrades-list"></div>
+    </div>
+
+    <div class="reset-btn" onclick="hardReset()">Resetar Save</div>
+
+    <script>
+        // Variáveis do Jogo
+        let gameData = {
+            score: 0,
+            mps: 0,
+            owned: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
+        };
+
+        const upgrades = [
+            { id: 1, name: "Mouse Hacker", cost: 15, rate: 0.5 },
+            { id: 2, name: "GPU Mineradora", cost: 100, rate: 5 },
+            { id: 3, name: "Servidor Nuvem", cost: 1100, rate: 32 },
+            { id: 4, name: "IA Quântica", cost: 12000, rate: 150 },
+            { id: 5, name: "Dyson Sphere", cost: 130000, rate: 800 }
+        ];
+
+        // --- SISTEMA DE SAVE ---
+        function saveGame() {
+            localStorage.setItem('neonClickerSave', JSON.stringify(gameData));
+        }
+
+        function loadGame() {
+            const save = localStorage.getItem('neonClickerSave');
+            if (save) {
+                gameData = JSON.parse(save);
+                // Recalcular MPS baseado nos itens comprados para evitar bugs
+                recalcMPS();
+            }
+        }
+        
+        function hardReset() {
+            if(confirm("Deseja apagar todo o progresso?")) {
+                localStorage.removeItem('neonClickerSave');
+                location.reload();
+            }
+        }
+
+        function recalcMPS() {
+            let totalMps = 0;
+            upgrades.forEach(u => {
+                totalMps += (u.rate * gameData.owned[u.id]);
+            });
+            gameData.mps = totalMps;
+        }
+
+        // --- LÓGICA DO JOGO ---
+
+        function updateDisplay() {
+            document.getElementById('score-display').innerText = Math.floor(gameData.score).toLocaleString();
+            document.getElementById('mps-display').innerText = gameData.mps.toFixed(1) + " energia / seg";
+            renderShop();
+            document.title = Math.floor(gameData.score) + " Energia - Neon Core";
+        }
+
+        function clickCore(e) {
+            gameData.score++;
+            spawnText(e.clientX, e.clientY, "+1");
+            updateDisplay();
+        }
+
+        function spawnText(x, y, text) {
+            const el = document.createElement('div');
+            el.className = 'floating-text';
+            el.innerText = text;
+            // Posição aleatória leve para não sobrepor
+            const randomX = (Math.random() - 0.5) * 20;
+            el.style.left = (x + randomX) + 'px';
+            el.style.top = y + 'px';
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 800);
+        }
+
+        function buyUpgrade(id) {
+            const item = upgrades.find(u => u.id === id);
+            const currentCost = Math.floor(item.cost * Math.pow(1.15, gameData.owned[id]));
+
+            if (gameData.score >= currentCost) {
+                gameData.score -= currentCost;
+                gameData.owned[id]++;
+                recalcMPS();
+                updateDisplay();
+                saveGame(); // Salva ao comprar
+            }
+        }
+
+        function renderShop() {
+            const list = document.getElementById('upgrades-list');
+            list.innerHTML = '';
+
+            upgrades.forEach(u => {
+                const currentCost = Math.floor(u.cost * Math.pow(1.15, gameData.owned[u.id]));
+                const canBuy = gameData.score >= currentCost;
+                
+                const div = document.createElement('div');
+                div.className = `upgrade ${canBuy ? '' : 'disabled'}`;
+                div.onclick = () => canBuy ? buyUpgrade(u.id) : null;
+                div.innerHTML = `
+                    <div style="text-align:left">
+                        <strong style="color:white">${u.name}</strong><br>
+                        <small style="color:#aaa">+${u.rate}/s</small>
+                    </div>
+                    <div style="text-align:right">
+                        <span style="color:${canBuy ? 'var(--primary)' : '#555'}">${currentCost.toLocaleString()}</span><br>
+                        <small style="color:#666">Nvl: ${gameData.owned[u.id]}</small>
+                    </div>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        // Loop do Jogo
+        setInterval(() => {
+            if(gameData.mps > 0) {
+                gameData.score += gameData.mps / 10;
+                updateDisplay();
+            }
+        }, 100);
+
+        // Auto-Save a cada 10 segundos
+        setInterval(saveGame, 10000);
+
+        // Iniciar
+        loadGame();
+        updateDisplay();
+    </script>
+</body>
+</html>
